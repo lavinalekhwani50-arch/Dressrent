@@ -174,3 +174,65 @@ async function submitReview(id){
  if(res.error){e.textContent=res.error.code==="23505"?"You already reviewed this dress.":res.error.message;return}
  rate=0;await load();render()}
 async function delReview(id){if(!confirm("Delete your review?"))return;var r=await sb.from("reviews").delete().eq("id",id);if(r.error)return alert(r.error.message);await load();render()}
+ function newDress(){editId=null;draftBlob=null;go("add")}
+function startEdit(id){editId=id;draftBlob=null;go("add")}
+function cancelEdit(){editId=null;draftBlob=null;go("mine")}
+function add(){
+ var d=editId?items.filter(function(x){return x.id===editId})[0]:null;
+ if(!d)editId=null;
+ var g=function(k){return d&&d[k]!=null?esc(d[k]):""};
+ var sell=d&&d.type==="sell";
+ return '<header><h1>'+(d?"Edit dress":"List a dress")+'</h1><p>'+(d?"Change anything, then save.":"Takes about 2 minutes.")+'</p></header>'+
+ '<label>Photo'+(d?" (leave empty to keep the current one)":"")+'</label><input type="file" accept="image/*" onchange="pick(this)"><div id="pv">'+(d&&d.img?'<img src="'+esc(d.img)+'" style="width:90px;border-radius:10px;margin-top:8px">':"")+'</div>'+
+ '<label>Dress name</label><input id="f-name" value="'+g("name")+'" placeholder="e.g. Green bridal lehenga">'+
+ '<label>Rent or sell?</label><select id="f-type" onchange="tg()"><option value="rent"'+(sell?"":" selected")+'>Give on rent</option><option value="sell"'+(sell?" selected":"")+'>Sell</option></select>'+
+ '<div id="dayswrap" style="display:'+(sell?"none":"block")+'"><label>How many days is the rent for?</label><input id="f-days" type="number" inputmode="numeric" min="1" max="60" value="'+(d&&d.rent_days?esc(d.rent_days):3)+'" oninput="tg()"></div>'+
+ '<div class="row"><div><label>Size</label><input id="f-size" value="'+g("size")+'" placeholder="M"></div><div><label id="l-price">'+(sell?"Selling price (₹)":"Rent for "+(d&&d.rent_days?d.rent_days:3)+" days (₹)")+'</label><input id="f-price" type="number" inputmode="numeric" value="'+g("price")+'"></div></div>'+
+ '<div id="dep" style="display:'+(sell?"none":"block")+'"><label>Refundable deposit (₹)</label><input id="f-dep" type="number" inputmode="numeric" value="'+g("deposit")+'"></div>'+
+ '<label>Area and city</label><input id="f-area" value="'+g("area")+'" placeholder="e.g. Karol Bagh, Delhi">'+
+ '<div class="row"><div><label>Your name</label><input id="f-owner" value="'+g("owner_name")+'"></div><div><label>WhatsApp number</label><input id="f-phone" type="tel" inputmode="numeric" value="'+(d?esc(String(d.phone).replace(/^91/,"")):"")+'" placeholder="10 digits"></div></div>'+
+ '<div id="err" style="color:var(--acc);margin-top:8px"></div><button class="btn" onclick="submitDress()">'+(d?"Save changes":"Publish dress")+'</button>'+(d?'<button class="btn alt" onclick="cancelEdit()">Cancel</button>':"")+
+ '<p class="note">Your WhatsApp number is shown to everyone who opens your dress, so they can contact you.</p>'}
+function tg(){var s=document.getElementById("f-type").value==="rent";document.getElementById("dep").style.display=s?"block":"none";document.getElementById("dayswrap").style.display=s?"block":"none";var n=parseInt(document.getElementById("f-days").value)||3;document.getElementById("l-price").textContent=s?"Rent for "+n+" days (₹)":"Selling price (₹)"}
+function pick(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=900,s=Math.min(1,m/Math.max(im.width,im.height));var c=document.createElement("canvas");c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(function(b){draftBlob=b;document.getElementById("pv").innerHTML='<img src="'+URL.createObjectURL(b)+'" style="width:90px;border-radius:10px;margin-top:8px">'},"image/jpeg",.75)};im.src=r.result};r.readAsDataURL(f)}
+function err(m){document.getElementById("err").textContent=m}
+async function submitDress(){
+ if(busy)return;
+ var t=v("f-type"),ph=v("f-phone").replace(/\D/g,"");
+ if(ph.length===10)ph="91"+ph;
+ if(!v("f-name")||!v("f-price")||!v("f-area")||!v("f-owner")||ph.length<11)return err("Fill in name, price, area, your name and a valid WhatsApp number.");
+ busy=true;err(editId?"Saving…":"Publishing…");
+ var url=null;
+ if(draftBlob){
+  var path=user.id+"/"+Date.now()+".jpg";
+  var up=await sb.storage.from("dress-photos").upload(path,draftBlob,{contentType:"image/jpeg"});
+  if(up.error){busy=false;return err("Photo upload failed: "+up.error.message)}
+  url=sb.storage.from("dress-photos").getPublicUrl(path).data.publicUrl;
+ }
+ var row={name:v("f-name"),type:t,size:v("f-size")||"Free",price:+v("f-price"),deposit:t==="rent"?+(v("f-dep")||0):0,rent_days:t==="rent"?Math.max(1,Math.min(60,Math.round(+v("f-days")||3))):3,area:v("f-area"),owner_name:v("f-owner"),phone:ph};
+ var res;
+ if(editId){
+  if(url)row.img=url;
+  res=await sb.from("dresses").update(row).eq("id",editId);
+ }else{
+  row.img=url;row.avail=true;row.owner_id=user.id;
+  res=await sb.from("dresses").insert(row);
+ }
+ busy=false;
+ if(res.error)return err(res.error.message);
+ editId=null;draftBlob=null;await load();go("mine")}
+function mine(){
+ var l=items.filter(function(d){return d.owner_id===user.id});
+ var h='<header><h1>My listings</h1><p>'+esc(user.email||"")+' · <a href="#" onclick="signOut();return false" style="color:var(--acc)">Sign out</a></p></header>';
+ if(!l.length)return h+'<div class="empty">You have not listed any dress yet.<br><button class="btn sm" style="margin-top:14px" onclick="newDress()">List your first dress</button></div>';
+ return h+l.map(function(d){var rl=revs(d.id);return '<div class="mine"><div class="th" style="'+bg(d)+'"></div><div class="in"><b>'+esc(d.name)+'</b><br><span class="price">'+money(d.price)+'</span> <span style="color:var(--mute)">· '+(d.avail?"Available":"Not available")+'</span>'+(rl.length?'<div class="rated">★ '+avg(rl)+' ('+rl.length+')</div>':'')+(d.rent_count?'<div class="rented">✓ Rented '+times(d.rent_count)+'</div>':'')+'<div class="acts"><button class="btn alt sm" onclick="startEdit('+d.id+')">Edit</button>'+(d.avail?'<button class="btn sm" onclick="markRented('+d.id+')">Mark rented</button><button class="btn alt sm" onclick="flip('+d.id+')">Mark out</button>':'<button class="btn alt sm" onclick="flip('+d.id+')">Mark available</button>')+'<button class="btn alt sm" onclick="del('+d.id+')">Delete</button></div></div></div>'}).join("")}
+async function markRented(id){var d=items.filter(function(x){return x.id===id})[0];if(!confirm("Mark this dress as rented? This adds 1 to its rental count and hides it until you mark it available again."))return;var r=await sb.from("dresses").update({avail:false,rent_count:(d.rent_count||0)+1}).eq("id",id);if(r.error)return alert(r.error.message);await load();render()}
+async function flip(id){var d=items.filter(function(x){return x.id===id})[0];var r=await sb.from("dresses").update({avail:!d.avail}).eq("id",id);if(r.error)return alert(r.error.message);await load();render()}
+async function del(id){if(!confirm("Delete this listing?"))return;var r=await sb.from("dresses").delete().eq("id",id);if(r.error)return alert(r.error.message);await load();render()}
+document.getElementById("n-home").onclick=function(){go("home")};
+document.getElementById("n-add").onclick=function(){newDress()};
+document.getElementById("n-mine").onclick=function(){go("mine")};
+render();init();
+</script>
+</body>
+</html>
