@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="font-family:sans-serif;padding:16px;font-size:17px">
+<h3>Deep check</h3><div id="o"></div>
+<script>
+var o=document.getElementById("o");function log(t){o.innerHTML+="<p>"+t+"</p>"}
+var OPEN="<"+"script>",CLOSE="<"+"/script>";
+fetch("index.html?x="+Date.now()).then(function(r){return r.text()}).then(function(t){
+ log("index.html size: "+t.length+" characters");
+ log("starts with: "+t.slice(0,30).replace(/</g,"&lt;"));
+ log("ends with: "+t.slice(-30).replace(/</g,"&lt;").replace(/\n/g," "));
+ var parts=t.split(OPEN);
+ log("script blocks: "+(parts.length-1));
+ var src=parts[parts.length-1].split(CLOSE)[0];
+ log("main script length: "+src.length);
+ try{new Function(src);log("syntax check: OK")}catch(e){log("SYNTAX ERROR: "+e.message)}
+}).catch(function(e){log("fetch failed: "+e.message)});
+</script></body></html>
