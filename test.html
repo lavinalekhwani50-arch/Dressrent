@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title></head>
+<body style="font-family:sans-serif;padding:16px;background:#fff;color:#000;font-size:18px">
+<h3>App check</h3>
+<div id="o">Step 1: page loaded</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+var o=document.getElementById("o");
+function log(t){o.innerHTML+="<br><br>"+t}
+log("Step 2: JavaScript works");
+log("Step 3: library "+(window.supabase?"LOADED":"NOT LOADED"));
+if(window.supabase){
+ var sb=supabase.createClient("https://inwxqegjwzvnxoklhwud.supabase.co","sb_publishable_vpTNF5Y2WbhZBfST8EdC2g_1WAkqqMn");
+ sb.from("dresses").select("id,name").then(function(r){log("Step 4: database "+(r.error?"ERROR: "+r.error.message:"OK, "+r.data.length+" dresses"))}).catch(function(e){log("Step 4 failed: "+e.message)});
+}
+</script>
+</body></html>
